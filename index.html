@@ -107,6 +107,22 @@ tr:hover td{background:#f0f7ff;cursor:pointer}
 .ri{display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 8px;background:#fff;border:1px solid var(--rand);border-radius:7px}
 .ri input[type=checkbox]{width:15px;height:15px;accent-color:var(--blauw)}
 @media(max-width:600px){.row,.row3{grid-template-columns:1fr}.rgrid{grid-template-columns:1fr}.header{flex-wrap:wrap}}
+#print-rapport{display:none}
+@media print{
+  body>*:not(#print-rapport){display:none !important}
+  html,body{background:#fff !important}
+  #print-rapport{display:block !important;color:#000;font-family:Arial,sans-serif;font-size:12pt}
+  .rapport h1{color:#0e3d6e;font-size:22pt;margin:0 0 2px}
+  .rapport .sub{color:#1a5fa8;margin-bottom:10px}
+  .rapport h3{color:#0e3d6e;border-bottom:2px solid #3d9be9;padding-bottom:2px;margin:16px 0 4px;font-size:13pt;page-break-after:avoid}
+  .rapport table{width:100%;border-collapse:collapse;page-break-inside:avoid}
+  .rapport td{padding:3px 6px;border-bottom:1px solid #ddd}
+  .rapport td.r{text-align:right;width:70px}
+  .rapport .tot{display:flex;gap:10px;margin:10px 0}
+  .rapport .tot div{flex:1;background:#e8f1fa;border-radius:6px;padding:8px;text-align:center;font-size:10pt}
+  .rapport .tot b{display:block;font-size:20pt;color:#0e3d6e}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -827,20 +843,84 @@ function csvImporteren(){
 // ═══════════════════════════════════════
 // STATISTIEKEN
 // ═══════════════════════════════════════
+var statVan = '', statTot = '';
+function vandaagStr() { var d = new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmtDatum(s) { var p = String(s).split('-'); return p.length===3 ? p[2]+'-'+p[1]+'-'+p[0] : s; }
+function periodeData() {
+  var v = statVan, t = statTot;
+  return DB.filter(function(r) { var d = datumFix(r.datum); return d && (!v || d >= v) && (!t || d <= t); });
+}
+function telGroep(data, f) {
+  var c = {};
+  data.forEach(function(r) { var k = r[f] || '(onbekend)'; c[k] = (c[k]||0)+1; });
+  return Object.entries(c).sort(function(a,b){ return b[1]-a[1]; });
+}
+function statsKop() {
+  if (!statVan) statVan = vandaagStr().substring(0,4) + '-01-01';
+  if (!statTot) statTot = vandaagStr();
+  return '<div class="cwit"><div class="ctit"><i class="ti ti-calendar"></i> Periode</div>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' +
+    '<div style="flex:1;min-width:130px"><label style="font-size:12px">Van datum</label><input type="date" id="stat-van" value="'+statVan+'"></div>' +
+    '<div style="flex:1;min-width:130px"><label style="font-size:12px">Tot datum</label><input type="date" id="stat-tot" value="'+statTot+'"></div>' +
+    '<button id="btn-print" style="white-space:nowrap"><i class="ti ti-printer"></i> Rapport afdrukken</button></div></div>';
+}
+function bindStatsKop() {
+  var a = document.getElementById('stat-van'), b = document.getElementById('stat-tot'), p = document.getElementById('btn-print');
+  if (a) a.addEventListener('change', function() { statVan = a.value; renderStats(); });
+  if (b) b.addEventListener('change', function() { statTot = b.value; renderStats(); });
+  if (p) p.addEventListener('click', drukRapport);
+}
 function renderStats() {
-  var n = DB.length;
-  if (!n) { document.getElementById('stats-content').innerHTML = '<div style="text-align:center;padding:2rem;color:#888">Nog geen gegevens</div>'; return; }
-  var lopend = DB.filter(function(r) { return r.status==='lopend'; }).length;
+  var el = document.getElementById('stats-content');
+  var data = periodeData(), n = data.length;
+  var kop = statsKop();
+  if (!DB.length) { el.innerHTML = '<div style="text-align:center;padding:2rem;color:#888">Nog geen gegevens</div>'; return; }
+  if (!n) { el.innerHTML = kop + '<div style="text-align:center;padding:2rem;color:#888">Geen bezoeken in deze periode</div>'; bindStatsKop(); return; }
+  var lopend = data.filter(function(r) { return r.status==='lopend'; }).length;
   var nu = new Date(), d = nu.getDay()||7; nu.setHours(0,0,0,0); nu.setDate(nu.getDate()-d+1);
-  var week = DB.filter(function(r) { return new Date(r.datum) >= nu; }).length;
-  var uniek = new Set(DB.map(function(r) { return r.voornaam+'|'+r.achternaam; })).size;
-  function topN(f) { var c={}; DB.forEach(function(r){if(r[f])c[r[f]]=(c[r[f]]||0)+1;}); return Object.entries(c).sort(function(a,b){return b[1]-a[1];}).slice(0,8); }
-  function bars(e) { return e.map(function(kv){return'<div class="bar-row"><div class="bar-lbl">'+kv[0]+'</div><div class="bar-track"><div class="bar-fill" style="width:'+Math.round(kv[1]/n*100)+'%"></div></div><div class="bar-pct">'+kv[1]+' ('+Math.round(kv[1]/n*100)+'%)</div></div>';}).join(''); }
-  document.getElementById('stats-content').innerHTML =
+  var week = data.filter(function(r) { return new Date(datumFix(r.datum)) >= nu; }).length;
+  var uniek = new Set(data.map(function(r) { return r.voornaam+'|'+r.achternaam; })).size;
+  function topN(f) { return telGroep(data, f).slice(0,8); }
+  function bars(e) { return e.map(function(kv){return'<div class="bar-row"><div class="bar-lbl">'+esc(kv[0])+'</div><div class="bar-track"><div class="bar-fill" style="width:'+Math.round(kv[1]/n*100)+'%"></div></div><div class="bar-pct">'+kv[1]+' ('+Math.round(kv[1]/n*100)+'%)</div></div>';}).join(''); }
+  el.innerHTML = kop +
     '<div class="stats-grid"><div class="stat"><div class="lbl">Totaal</div><div class="val">'+n+'</div></div><div class="stat"><div class="lbl">Uniek</div><div class="val">'+uniek+'</div></div><div class="stat"><div class="lbl">Deze week</div><div class="val">'+week+'</div></div><div class="stat"><div class="lbl">Lopend</div><div class="val">'+lopend+'</div></div></div>' +
     '<div class="cwit"><div class="ctit"><i class="ti ti-device-laptop"></i> Apparaten</div>'+bars(topN('apparaat'))+'</div>' +
     '<div class="cwit"><div class="ctit"><i class="ti ti-tool"></i> Problemen</div>'+bars(topN('categorie'))+'</div>' +
     '<div class="cwit"><div class="ctit"><i class="ti ti-users"></i> Leeftijden</div>'+bars(topN('leeftijd'))+'</div>';
+  bindStatsKop();
+}
+function drukRapport() {
+  var data = periodeData(), n = data.length;
+  if (!n) { toonToast('Geen bezoeken in deze periode'); return; }
+  var uniek = new Set(data.map(function(r) { return r.voornaam+'|'+r.achternaam; })).size;
+  var maanden = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+  var perMaand = {};
+  data.forEach(function(r) { var k = datumFix(r.datum).substring(0,7); perMaand[k] = (perMaand[k]||0)+1; });
+  var dagen = new Set(data.map(function(r) { return datumFix(r.datum); })).size;
+  function tabel(titel, rijen) {
+    return '<h3>'+titel+'</h3><table><tbody>' + rijen.map(function(kv) {
+      return '<tr><td>'+esc(kv[0])+'</td><td class="r">'+kv[1]+'</td><td class="r">'+Math.round(kv[1]/n*100)+'%</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  var mRijen = Object.keys(perMaand).sort().map(function(k) { return [maanden[parseInt(k.substring(5),10)-1]+' '+k.substring(0,4), perMaand[k]]; });
+  var gesl = telGroep(data, 'geslacht').map(function(kv) { return [kv[0]==='m'?'Man':kv[0]==='v'?'Vrouw':kv[0]==='x'?'Anders':kv[0], kv[1]]; });
+  var html = '<div class="rapport">' +
+    '<h1>Digibank Kinrooi &ndash; Overzicht</h1>' +
+    '<div class="sub">BIB Kinrooi &middot; Elke dinsdag van 15u30 tot 18u00</div>' +
+    '<p><strong>Periode:</strong> '+fmtDatum(statVan)+' t/m '+fmtDatum(statTot)+'<br><strong>Afgedrukt op:</strong> '+fmtDatum(vandaagStr())+(ik?' door '+esc(ik):'')+'</p>' +
+    '<div class="tot"><div><b>'+n+'</b>bezoeken</div><div><b>'+uniek+'</b>unieke bezoekers</div><div><b>'+dagen+'</b>openingsdagen</div><div><b>'+(Math.round(n/dagen*10)/10).toString().replace('.',',')+'</b>gem. per dag</div></div>' +
+    tabel('Bezoeken per maand', mRijen) +
+    tabel('Status', telGroep(data,'status')) +
+    tabel('Apparaten', telGroep(data,'apparaat')) +
+    tabel('Soort probleem', telGroep(data,'categorie')) +
+    tabel('Leeftijdsgroepen', telGroep(data,'leeftijd')) +
+    tabel('Geslacht', gesl) +
+    '</div>';
+  var box = document.getElementById('print-rapport');
+  if (!box) { box = document.createElement('div'); box.id = 'print-rapport'; document.body.appendChild(box); }
+  box.innerHTML = html;
+  window.print();
 }
 
 // ═══════════════════════════════════════
