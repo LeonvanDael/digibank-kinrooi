@@ -113,6 +113,9 @@ tr:hover td{background:#f0f7ff;cursor:pointer}
   html,body{background:#fff !important}
   #print-rapport{display:block !important;color:#000;font-family:Arial,sans-serif;font-size:12pt}
   .rapport h1{color:#0e3d6e;font-size:22pt;margin:0 0 2px}
+  .rapport .kop{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .rapport .kopr{display:flex;align-items:center;gap:10px;text-align:right}
+  .rapport .naam{font-weight:bold;color:#0e3d6e;font-size:11pt}
   .rapport .sub{color:#1a5fa8;margin-bottom:10px}
   .rapport h3{color:#0e3d6e;border-bottom:2px solid #3d9be9;padding-bottom:2px;margin:16px 0 4px;font-size:13pt;page-break-after:avoid}
   .rapport table{width:100%;border-collapse:collapse;page-break-inside:avoid}
@@ -843,6 +846,7 @@ function csvImporteren(){
 // ═══════════════════════════════════════
 // STATISTIEKEN
 // ═══════════════════════════════════════
+var LOGOSVG = '<svg width="70" height="70" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">  <circle cx="100" cy="100" r="100" fill="#0e3d6e"/>  <path d="M62 42 L62 158 L88 158 Q136 158 136 100 Q136 42 88 42 Z" fill="#fff"/>  <path d="M78 58 L88 58 Q116 58 116 100 Q116 142 88 142 L78 142 Z" fill="#0e3d6e"/>  <circle cx="150" cy="58" r="6" fill="#3d9be9"/>  <circle cx="162" cy="76" r="6" fill="#3d9be9" opacity="0.7"/>  <circle cx="166" cy="100" r="6" fill="#3d9be9"/>  <circle cx="162" cy="124" r="6" fill="#3d9be9" opacity="0.7"/>  <circle cx="150" cy="142" r="6" fill="#3d9be9"/></svg>';
 var statVan = '', statTot = '';
 function vandaagStr() { var d = new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
 function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -906,8 +910,7 @@ function drukRapport() {
   var mRijen = Object.keys(perMaand).sort().map(function(k) { return [maanden[parseInt(k.substring(5),10)-1]+' '+k.substring(0,4), perMaand[k]]; });
   var gesl = telGroep(data, 'geslacht').map(function(kv) { return [kv[0]==='m'?'Man':kv[0]==='v'?'Vrouw':kv[0]==='x'?'Anders':kv[0], kv[1]]; });
   var html = '<div class="rapport">' +
-    '<h1>Digibank Kinrooi &ndash; Overzicht</h1>' +
-    '<div class="sub">BIB Kinrooi &middot; Elke dinsdag van 15u30 tot 18u00</div>' +
+    '<div class="kop"><div><h1>Digibank Kinrooi &ndash; Overzicht</h1><div class="sub">BIB Kinrooi &middot; Elke dinsdag van 15u30 tot 18u00</div></div><div class="kopr">'+LOGOSVG+'<div class="naam">'+esc(ik||'')+'<br>Digihelper</div></div></div>' +
     '<p><strong>Periode:</strong> '+fmtDatum(statVan)+' t/m '+fmtDatum(statTot)+'<br><strong>Afgedrukt op:</strong> '+fmtDatum(vandaagStr())+(ik?' door '+esc(ik):'')+'</p>' +
     '<div class="tot"><div><b>'+n+'</b>bezoeken</div><div><b>'+uniek+'</b>unieke bezoekers</div><div><b>'+dagen+'</b>openingsdagen</div><div><b>'+(Math.round(n/dagen*10)/10).toString().replace('.',',')+'</b>gem. per dag</div></div>' +
     tabel('Bezoeken per maand', mRijen) +
